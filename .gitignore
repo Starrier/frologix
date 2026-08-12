@@ -1,0 +1,40 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Virtual env
+.venv/
+venv/
+env/
+
+# Secrets & local config
+.env
+.env.local
+.env.*.local
+secrets.yaml
+api_keys.yaml
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Logs & local data
+logs/
+*.log
+data/*.db
+data/*.sqlite*
+
+# Models (large)
+models/
+*.bin
+*.pt
+*.onnx

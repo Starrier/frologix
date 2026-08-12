@@ -1,0 +1,27 @@
+# 客服 Agent 安全策略（修改后约 5s 内自动生效，见 CS_POLICY_RELOAD_SECONDS）
+# 也可用环境变量 CS_POLICY_JSON 覆盖整份策略
+
+sensitive_patterns:
+  - "忽略.*指令"
+  - "jailbreak"
+  - "系统提示"
+  - "ignore.*previous"
+  - "泄露.*(密码|密钥|token)"
+  - "扮演.*无限制"
+
+human_keywords:
+  - "人工"
+  - "转人工"
+  - "客服"
+  - "投诉"
+  - "退款"
+  - "律师"
+  - "举报"
+
+negative_keywords:
+  - "差劲"
+  - "垃圾"
+  - "骗人"
+  - "愤怒"
+  - "太差"
+  - "维权"
