@@ -1,9 +1,11 @@
 """
-客服 Agent 订单工具：可选 HTTP 回调到业务 BFF；未配置时返回学习用演示数据。
+客服 Agent 订单工具：可选 HTTP 回调到业务 BFF；默认经 Tool Sandbox。
 
 Env:
+  CS_AGENT_SANDBOX=true（默认）→ 不打真实 BFF，返回演示数据
   FROLOGIX_BFF_INTERNAL_URL / CS_BFF_BASE_URL
   FROLOGIX_INTERNAL_TOKEN / CS_INTERNAL_TOKEN
+  CS_TOOL_TIMEOUT_SECONDS（上限 30s）
 """
 
 from __future__ import annotations
@@ -154,7 +156,22 @@ def _headers() -> Dict[str, str]:
     return {}
 
 
-def lookup_order_summary(
+def _sandbox_order_summary(*, order_number: str, **_: Any) -> Tuple[bool, Dict[str, Any]]:
+    demo = _DEMO_ORDERS.get(order_number)
+    if demo:
+        data = dict(demo)
+        data["sandbox"] = True
+        return True, data
+    return False, {
+        "message": (
+            f"[sandbox] 未调用真实 BFF。演示单号可用 DEMO20260001；"
+            f"当前查询：{order_number}"
+        ),
+        "sandbox": True,
+    }
+
+
+def _live_order_summary(
     *,
     session_id: str,
     user_id: str,
@@ -162,15 +179,10 @@ def lookup_order_summary(
 ) -> Tuple[bool, Dict[str, Any]]:
     base = _bff_base()
     if not base:
-        demo = _DEMO_ORDERS.get(order_number)
-        if demo:
-            return True, dict(demo)
-        return False, {
-            "message": (
-                f"未配置业务 BFF（FROLOGIX_BFF_INTERNAL_URL）。"
-                f"演示单号可用 DEMO20260001；当前查询：{order_number}"
-            )
-        }
+        # 未配 BFF 时与 sandbox 演示对齐，便于本地学习
+        return _sandbox_order_summary(order_number=order_number)
+
+    from frologix.security.tool_sandbox import tool_timeout_seconds
 
     url = f"{base}/api/internal/customer-service/agent-tools/order-summary"
     try:
@@ -182,7 +194,7 @@ def lookup_order_summary(
                 "sessionId": session_id,
             },
             headers=_headers(),
-            timeout=float(os.getenv("CS_TOOL_TIMEOUT_SECONDS", "8")),
+            timeout=tool_timeout_seconds(),
         )
         r.raise_for_status()
         body = r.json()
@@ -194,18 +206,45 @@ def lookup_order_summary(
         return False, {"message": f"订单查询暂不可用：{exc}"}
 
 
-def lookup_recent_orders(user_id: str, limit: int = 3) -> List[Dict[str, Any]]:
+def lookup_order_summary(
+    *,
+    session_id: str,
+    user_id: str,
+    order_number: str,
+) -> Tuple[bool, Dict[str, Any]]:
+    from frologix.security.tool_sandbox import invoke
+
+    return invoke(
+        "order_summary",
+        _live_order_summary,
+        sandbox_fn=_sandbox_order_summary,
+        kwargs={
+            "session_id": session_id,
+            "user_id": user_id,
+            "order_number": order_number,
+        },
+    )
+
+
+def _sandbox_recent_orders(*, limit: int = 3, **_: Any) -> List[Dict[str, Any]]:
+    return [
+        {
+            "orderNumber": "DEMO20260001",
+            "status": "配送中",
+            "createdTime": "2026-08-01 10:00:00",
+            "sandbox": True,
+        }
+    ][: max(1, limit)]
+
+
+def _live_recent_orders(*, user_id: str, limit: int = 3) -> List[Dict[str, Any]]:
     if not user_id:
         return []
     base = _bff_base()
     if not base:
-        return [
-            {
-                "orderNumber": "DEMO20260001",
-                "status": "配送中",
-                "createdTime": "2026-08-01 10:00:00",
-            }
-        ][:limit]
+        return _sandbox_recent_orders(limit=limit)
+
+    from frologix.security.tool_sandbox import tool_timeout_seconds
 
     url = f"{base}/api/internal/customer-service/agent-tools/recent-orders"
     try:
@@ -213,7 +252,7 @@ def lookup_recent_orders(user_id: str, limit: int = 3) -> List[Dict[str, Any]]:
             url,
             params={"userId": user_id, "limit": limit},
             headers=_headers(),
-            timeout=float(os.getenv("CS_TOOL_TIMEOUT_SECONDS", "8")),
+            timeout=tool_timeout_seconds(),
         )
         r.raise_for_status()
         body = r.json()
@@ -221,3 +260,14 @@ def lookup_recent_orders(user_id: str, limit: int = 3) -> List[Dict[str, Any]]:
         return data if isinstance(data, list) else []
     except Exception:
         return []
+
+
+def lookup_recent_orders(user_id: str, limit: int = 3) -> List[Dict[str, Any]]:
+    from frologix.security.tool_sandbox import invoke
+
+    return invoke(
+        "recent_orders",
+        _live_recent_orders,
+        sandbox_fn=_sandbox_recent_orders,
+        kwargs={"user_id": user_id, "limit": limit},
+    )

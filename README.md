@@ -74,6 +74,7 @@ Copy `.env.example` and export as needed.
 | `LOCAL_INFERENCE_ENABLED` | `false` | Enable optional LLM calls |
 | `FROLOGIX_INTERNAL_TOKEN` | empty | If set, require header `X-Frologix-Internal-Token` |
 | `FROLOGIX_BFF_INTERNAL_URL` | empty | Optional order-tool HTTP base |
+| `CS_AGENT_SANDBOX` | `true` | Tool dry-run: never call real BFF (see [docs/tool-sandbox.md](docs/tool-sandbox.md)) |
 
 ## Layout
 
@@ -85,12 +86,15 @@ src/frologix/
   governance/    # policy / audit / review / scope
   llm/           # OpenAI-compatible client
   usage/         # trace spans
-  security/      # loopback / token gate
+  security/      # loopback / token gate / tool sandbox
 server/app.py    # Flask entry
 examples/        # sample FAQ + CLI
 tests/           # unit tests
 config/          # cs_policy.yaml
+docs/            # import FAQ / tool sandbox
 ```
+
+Docs: [import open FAQ data](docs/import-open-faq-data.md) · [entry_guard & tool sandbox](docs/tool-sandbox.md)
 
 ## Tests
 

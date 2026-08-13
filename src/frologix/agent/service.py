@@ -300,6 +300,13 @@ def agent_health() -> Dict[str, Any]:
         embedding_meta = get_embedding_meta()
     except Exception:
         embedding_meta = {"provider": "unknown"}
+    sandbox_on = True
+    try:
+        from frologix.security.tool_sandbox import is_sandbox_mode
+
+        sandbox_on = is_sandbox_mode()
+    except Exception:
+        sandbox_on = True
     return {
         "engine": "langgraph",
         "checkpointer": _checkpointer_kind,
@@ -308,6 +315,7 @@ def agent_health() -> Dict[str, Any]:
         "inferenceEnabled": inference_ok,
         "recAgent": True,
         "hitlPreSend": True,
+        "agentSandbox": sandbox_on,
         "nodes": [
             "entry_guard",
             "intent_sentiment",

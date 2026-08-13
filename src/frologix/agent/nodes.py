@@ -217,9 +217,32 @@ def tool_executor(state: Dict[str, Any]) -> Dict[str, Any]:
             "next_step": "draft_response",
         }
     if intent == "delivery":
+        from frologix.security.tool_sandbox import invoke
+
+        def _live_delivery(**_: Any) -> Dict[str, Any]:
+            return {
+                "message": "配送时效因区域而异，一般 2 小时内送达；具体以订单页物流信息为准。"
+            }
+
+        def _sandbox_delivery(**_: Any) -> Dict[str, Any]:
+            return {
+                "message": (
+                    "[sandbox] 配送时效因区域而异，一般 2 小时内送达；"
+                    "具体以订单页物流信息为准。"
+                ),
+                "sandbox": True,
+            }
+
+        payload = invoke(
+            "delivery_hint",
+            _live_delivery,
+            sandbox_fn=_sandbox_delivery,
+            kwargs={},
+        )
         return {
-            "answer": "配送时效因区域而异，一般 2 小时内送达；具体以订单页物流信息为准。",
+            "answer": str(payload.get("message") or ""),
             "message_type": "text",
+            "tool_used": "delivery_hint",
             "next_step": "draft_response",
         }
     return {"next_step": "retrieve_knowledge"}
