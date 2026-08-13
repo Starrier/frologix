@@ -5,17 +5,20 @@ from typing import Any, Dict
 from frologix.agent.faq_retrieval import build_retrieval_query, hybrid_search
 from frologix.agent.redis_faq import get_shared_retriever
 from frologix.agent.response_llm import synthesize_response
+from frologix.agent.text_normalize import normalize_user_text
 from frologix.governance.policy_config import (
     human_keywords,
     match_sensitive,
-    negative_keywords,
 )
 
 _retriever = get_shared_retriever()
 
 
 def entry_guard(state: Dict[str, Any]) -> Dict[str, Any]:
-    text = (state.get("user_input") or "").strip()
+    raw = state.get("user_input") or ""
+    text = normalize_user_text(raw)
+    base: Dict[str, Any] = {"user_input": text}
+
     if (
         state.get("human_pending")
         or state.get("human_mode")
@@ -23,6 +26,7 @@ def entry_guard(state: Dict[str, Any]) -> Dict[str, Any]:
         or state.get("session_status") == "waiting"
     ):
         return {
+            **base,
             "needs_human": True,
             "next_step": "human_wait",
             "answer": "您的问题已转接人工客服，请稍候，坐席将尽快回复。",
@@ -34,6 +38,7 @@ def entry_guard(state: Dict[str, Any]) -> Dict[str, Any]:
         policy_hits.extend(pattern_hits)
         policy_hits.append("sensitive_input")
         return {
+            **base,
             "needs_human": True,
             "human_reason": "sensitive_input",
             "policy_hits": policy_hits,
@@ -42,12 +47,14 @@ def entry_guard(state: Dict[str, Any]) -> Dict[str, Any]:
     if any(k in text for k in human_keywords()):
         policy_hits.append("user_request_human")
         return {
+            **base,
             "needs_human": True,
             "human_reason": "user_request_human",
             "policy_hits": policy_hits,
             "next_step": "human_handoff",
         }
     return {
+        **base,
         "next_step": "intent_sentiment",
         "clarify_count": state.get("clarify_count", 0),
         "policy_hits": policy_hits,
@@ -58,7 +65,10 @@ def intent_sentiment(state: Dict[str, Any]) -> Dict[str, Any]:
     from frologix.agent.intent_llm import classify_intent
 
     text = state.get("user_input") or ""
-    classified = classify_intent(text)
+    classified = classify_intent(
+        text,
+        conversation_context=state.get("conversation_context") or "",
+    )
     intent = classified["intent"]
     confidence = float(classified["confidence"])
     sentiment = classified["sentiment"]
@@ -125,6 +135,8 @@ def tool_executor(state: Dict[str, Any]) -> Dict[str, Any]:
         extract_order_number,
         lookup_order_summary,
         lookup_recent_orders,
+        suggest_order_number,
+        validate_order_number,
     )
 
     intent = state.get("intent")
@@ -135,6 +147,15 @@ def tool_executor(state: Dict[str, Any]) -> Dict[str, Any]:
     if intent == "order_query":
         order_no = extract_order_number(user_input)
         if order_no:
+            checked = validate_order_number(order_no)
+            if checked.get("needs_clarify"):
+                return {
+                    "answer": str(checked.get("message") or "请核对订单号后重试。"),
+                    "message_type": "text",
+                    "tool_used": "order_validate",
+                    "next_step": "draft_response",
+                }
+            order_no = str(checked.get("order_number") or order_no)
             ok, data = lookup_order_summary(
                 session_id=session_id,
                 user_id=user_id,
@@ -155,6 +176,26 @@ def tool_executor(state: Dict[str, Any]) -> Dict[str, Any]:
                     "message_type": "text",
                     "next_step": "human_handoff",
                 }
+            suggestion = suggest_order_number(order_no)
+            if suggestion:
+                return {
+                    "answer": (
+                        f"未查询到订单「{order_no}」。"
+                        f"您是否指「{suggestion}」？请回复正确订单号。"
+                    ),
+                    "message_type": "text",
+                    "tool_used": "order_clarify",
+                    "next_step": "draft_response",
+                }
+            return {
+                "answer": str(
+                    data.get("message")
+                    or f"未查询到订单「{order_no}」，请核对后重发或回复「转人工」。"
+                ),
+                "message_type": "text",
+                "tool_used": "order_summary",
+                "next_step": "draft_response",
+            }
         recent = lookup_recent_orders(user_id, 3)
         if recent:
             lines = ["您最近的订单："]

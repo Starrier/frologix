@@ -36,7 +36,7 @@ def _extract_json_object(raw: str) -> Optional[dict]:
 
 _SYSTEM = """你是客服知识库检索助手。根据对话与用户最新问题，输出严格 JSON（无 markdown）：
 {"query":"用于 FAQ 向量检索的简短中文问句，≤80字"}
-要求：保留核心实体（订单号、商品、政策名）；不要编造；可合并上文省略的主语。"""
+要求：保留核心实体（订单号、商品、政策名）；不要编造；可合并上文省略的主语；可纠正明显错别字，但不要改动订单号中的字母与数字。"""
 
 
 def rewrite_retrieval_query(

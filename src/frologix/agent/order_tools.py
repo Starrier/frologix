@@ -19,6 +19,7 @@ _ORDER_NO_INLINE = re.compile(
     re.I,
 )
 _ORDER_TOKEN = re.compile(r"\b([A-Za-z0-9]{10,32})\b")
+_ORDER_SHAPE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{5,39}$")
 
 _DEMO_ORDERS: Dict[str, Dict[str, Any]] = {
     "DEMO20260001": {
@@ -43,6 +44,95 @@ def extract_order_number(text: str) -> Optional[str]:
         if len(token) >= 12:
             return token
     return None
+
+
+def _edit_distance(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            ins = cur[j - 1] + 1
+            delete = prev[j] + 1
+            sub = prev[j - 1] + (0 if ca == cb else 1)
+            cur.append(min(ins, delete, sub))
+        prev = cur
+    return prev[-1]
+
+
+def suggest_order_number(
+    candidate: str, *, known: Optional[Dict[str, Any]] = None, max_distance: int = 2
+) -> Optional[str]:
+    """对疑似打错的订单号给出最近已知单号建议（不自动替换）。"""
+    c = (candidate or "").strip().upper()
+    if not c:
+        return None
+    pool = known if known is not None else _DEMO_ORDERS
+    best: Optional[str] = None
+    best_d = max_distance + 1
+    for key in pool:
+        k = str(key).upper()
+        if k == c:
+            return None
+        d = _edit_distance(c, k)
+        if d < best_d:
+            best_d = d
+            best = str(key)
+    if best is not None and 1 <= best_d <= max_distance:
+        return best
+    return None
+
+
+def validate_order_number(candidate: str) -> Dict[str, Any]:
+    """
+    工具执行前校验订单号。
+    不静默纠错：格式不对或疑似打错时返回 needs_clarify + suggestion。
+    """
+    raw = (candidate or "").strip()
+    if not raw:
+        return {
+            "ok": False,
+            "needs_clarify": True,
+            "order_number": "",
+            "suggestion": None,
+            "message": "请提供订单号，例如 DEMO20260001。",
+        }
+    normalized = raw.upper()
+    if not _ORDER_SHAPE.match(normalized):
+        return {
+            "ok": False,
+            "needs_clarify": True,
+            "order_number": raw,
+            "suggestion": suggest_order_number(normalized),
+            "message": (
+                f"订单号「{raw}」格式不正确（需 6–40 位字母数字）。"
+                "请核对后重新发送。"
+            ),
+        }
+    suggestion = suggest_order_number(normalized)
+    if suggestion:
+        return {
+            "ok": False,
+            "needs_clarify": True,
+            "order_number": normalized,
+            "suggestion": suggestion,
+            "message": (
+                f"未找到订单「{normalized}」。"
+                f"您是否指「{suggestion}」？请回复正确订单号确认。"
+            ),
+        }
+    return {
+        "ok": True,
+        "needs_clarify": False,
+        "order_number": normalized,
+        "suggestion": None,
+        "message": "",
+    }
 
 
 def _bff_base() -> str:

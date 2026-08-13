@@ -13,9 +13,10 @@ INTENT_LABELS = (
     "chitchat",
 )
 
-_SYSTEM_PROMPT = """你是客服意图分类器。根据用户最后一句话输出严格 JSON，不要 markdown：
+_SYSTEM_PROMPT = """你是客服意图分类器。根据用户最新一句话（可参考对话上下文）输出严格 JSON，不要 markdown：
 {"intent":"order_query|delivery|complaint|faq|chitchat","confidence":0.0-1.0,"sentiment":"neutral|negative|positive"}
-intent 含义：order_query 订单/下单；delivery 配送物流；complaint 退款投诉；faq 咨询类问题；chitchat 闲聊。"""
+intent 含义：order_query 订单/下单；delivery 配送物流；complaint 退款投诉；faq 咨询类问题；chitchat 闲聊。
+若最新一句是指代上文（如「那个单呢」「物流呢」），结合上下文判定意图；不要编造用户未提及的实体。"""
 
 
 def _env_flag(name: str, default: bool = False) -> bool:
@@ -90,7 +91,9 @@ def _normalize_llm_result(obj: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return {"intent": intent, "confidence": confidence, "sentiment": sentiment}
 
 
-def _classify_with_llm(text: str) -> Optional[Dict[str, Any]]:
+def _classify_with_llm(
+    text: str, conversation_context: str = ""
+) -> Optional[Dict[str, Any]]:
     try:
         from frologix.llm.client import LocalInferenceClient, is_inference_enabled
     except Exception:
@@ -98,9 +101,13 @@ def _classify_with_llm(text: str) -> Optional[Dict[str, Any]]:
     if not is_inference_enabled():
         return None
     client = LocalInferenceClient()
+    user_block = (text or "").strip()
+    ctx = (conversation_context or "").strip()
+    if ctx:
+        user_block = f"对话摘要：\n{ctx[-400:]}\n\n用户最新：{user_block}"
     messages = [
         {"role": "system", "content": _SYSTEM_PROMPT},
-        {"role": "user", "content": text},
+        {"role": "user", "content": user_block},
     ]
     try:
         result = client.chat(messages, temperature=0.1, max_tokens=120)
@@ -112,10 +119,10 @@ def _classify_with_llm(text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def classify_intent(text: str) -> Dict[str, Any]:
-    """LLM 意图（可选）+ 规则回退。"""
+def classify_intent(text: str, conversation_context: str = "") -> Dict[str, Any]:
+    """LLM 意图（可选，可带多轮上下文）+ 规则回退。"""
     if _env_flag("CS_INTENT_LLM_ENABLED", False):
-        llm = _classify_with_llm(text)
+        llm = _classify_with_llm(text, conversation_context=conversation_context)
         if llm:
             return llm
     return classify_intent_rules(text)
