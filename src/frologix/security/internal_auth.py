@@ -18,7 +18,6 @@ def _configured_token() -> Optional[str]:
     raw = (
         os.getenv("FROLOGIX_INTERNAL_TOKEN")
         or os.getenv("CS_INTERNAL_TOKEN")
-        or os.getenv("FROSTCHAIN_AI_INTERNAL_TOKEN")
         or ""
     ).strip()
     return raw or None
@@ -44,11 +43,7 @@ def verify_internal_request() -> None:
                 description="FROLOGIX_INTERNAL_TOKEN 未配置，仅允许本机访问",
             )
         return
-    header = (
-        request.headers.get("X-Frologix-Internal-Token")
-        or request.headers.get("X-Frostchain-Internal-Token")
-        or ""
-    ).strip()
+    header = (request.headers.get("X-Frologix-Internal-Token") or "").strip()
     if header != token:
         abort(401, description="无效的内网访问凭证")
 

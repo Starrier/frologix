@@ -49,7 +49,6 @@ def _bff_base() -> str:
     return (
         os.getenv("FROLOGIX_BFF_INTERNAL_URL")
         or os.getenv("CS_BFF_BASE_URL")
-        or os.getenv("FROSTCHAIN_BFF_INTERNAL_URL")
         or ""
     ).rstrip("/")
 
@@ -58,11 +57,10 @@ def _headers() -> Dict[str, str]:
     token = (
         os.getenv("FROLOGIX_INTERNAL_TOKEN")
         or os.getenv("CS_INTERNAL_TOKEN")
-        or os.getenv("FROSTCHAIN_AI_INTERNAL_TOKEN")
         or ""
     ).strip()
     if token:
-        return {"X-Frologix-Internal-Token": token, "X-Frostchain-Internal-Token": token}
+        return {"X-Frologix-Internal-Token": token}
     return {}
 
 

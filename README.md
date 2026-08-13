@@ -1,6 +1,6 @@
 # Frologix
 
-Open-source **learning kit** extracted from a production customer-service stack:
+Open-source **learning kit** for customer-service FAQ + agent patterns:
 
 1. **FAQ Knowledge** — sync FAQ, TF-IDF hybrid QA, hash/semantic embeddings  
 2. **CS Agent** — LangGraph flow: guard → intent → RecAgent retrieval → tools → draft → HITL
@@ -110,4 +110,4 @@ MIT — see [LICENSE](LICENSE).
 
 ## Attribution
 
-Agent / knowledge patterns were adapted from an internal FrostChain AI service and rewritten as a standalone learning package under the **Frologix** name.
+Patterns for FAQ retrieval and the LangGraph customer-service agent were rewritten as a standalone open learning package under the **Frologix** name.
